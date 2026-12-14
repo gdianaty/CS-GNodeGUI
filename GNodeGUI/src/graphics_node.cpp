@@ -455,7 +455,7 @@ void GraphicsNode::paint(QPainter *painter,
   // Set pen based on whether the node is selected or not
   painter->setPen(this->isSelected() ? GN_STYLE->node.color_selected
                                      : GN_STYLE->node.color_caption);
-  painter->drawText(this->geometry.caption_pos, this->get_caption().c_str());
+  painter->drawText(this->geometry.caption_pos, QString::fromStdString(this->get_caption()));
 
   // --- Header
 
@@ -519,7 +519,7 @@ void GraphicsNode::paint(QPainter *painter,
     painter->setPen(Qt::white); // Assuming labels are always white
     painter->drawText(this->geometry.port_label_rects[k],
                       align_flag,
-                      this->get_port_caption(k).c_str());
+                      QString::fromStdString(this->get_port_caption(k)));
 
     // Port appearance when selected or not
     if (this->is_port_hovered[k])
@@ -558,7 +558,7 @@ void GraphicsNode::paint(QPainter *painter,
     painter->setPen(GN_STYLE->node.color_comment);
     painter->drawText(this->geometry.comment_rect,
                       Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop,
-                      comment.c_str());
+                      QString::fromStdString(comment));
 
     this->current_comment = comment;
   }

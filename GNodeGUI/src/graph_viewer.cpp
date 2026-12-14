@@ -141,7 +141,7 @@ std::string GraphViewer::add_node(NodeProxy         *p_node_proxy,
                                   QPointF            scene_pos,
                                   const std::string &node_id)
 {
-  GraphicsNode *p_node = new GraphicsNode(p_node_proxy);
+  GraphicsNode *p_node = new GraphicsNode(QPointer<NodeProxy>(p_node_proxy));
   this->add_item(p_node, scene_pos);
 
   p_node->right_clicked = [this](const std::string &port_index, QPointF scene_pos)
@@ -194,6 +194,9 @@ void GraphViewer::add_toolbar(QPoint window_pos)
   // viewport's children, which would drag the toolbar along with the canvas.
   this->toolbar_widget = new QWidget(this);
   this->toolbar_widget->setAutoFillBackground(true);
+  // CopperSpice: a child widget inherits the QPalette::Base background role of
+  // QGraphicsView, the toolbar color is defined with QPalette::Window
+  this->toolbar_widget->setBackgroundRole(QPalette::Window);
   this->toolbar_widget->setContextMenuPolicy(Qt::PreventContextMenu);
 
   QPalette palette = this->toolbar_widget->palette();
@@ -216,6 +219,7 @@ void GraphViewer::add_toolbar(QPoint window_pos)
     IconButton *group_button = add_icon_button(new GroupIcon(width, color, pen_width));
     this->connect(group_button,
                   &IconButton::clicked,
+                  this,
                   [this]()
                   { this->add_item(new GraphicsGroup(), this->get_mouse_scene_pos()); });
   }
@@ -224,35 +228,41 @@ void GraphViewer::add_toolbar(QPoint window_pos)
       new LinkTypeIcon(width, color, pen_width));
   this->connect(link_type_button,
                 &IconButton::clicked,
+                this,
                 [this]() { this->toggle_link_type(); });
 
   IconButton *reload_button = add_icon_button(new ReloadIcon(width, color, pen_width));
   this->connect(reload_button,
                 &IconButton::clicked,
+                this,
                 [this]() { Q_EMIT this->graph_reload_request(); });
 
   IconButton *fit_content_button = add_icon_button(
       new FitContentIcon(width, color, pen_width));
   this->connect(fit_content_button,
                 &IconButton::clicked,
+                this,
                 [this]() { this->zoom_to_content(); });
 
   IconButton *screenshot_button = add_icon_button(
       new ScreenshotIcon(width, color, pen_width));
   this->connect(screenshot_button,
                 &IconButton::clicked,
+                this,
                 [this]() { this->save_screenshot(); });
 
   IconButton *select_all_button = add_icon_button(
       new SelectAllIcon(width, color, pen_width));
   this->connect(select_all_button,
                 &IconButton::clicked,
+                this,
                 [this]() { this->select_all(); });
 
   IconButton *clear_all_button = add_icon_button(
       new ClearAllIcon(width, color, pen_width));
   this->connect(clear_all_button,
                 &IconButton::clicked,
+                this,
                 [this]() { Q_EMIT this->graph_clear_request(); });
 
   if (GN_STYLE->viewer.add_new_icon)
@@ -262,6 +272,7 @@ void GraphViewer::add_toolbar(QPoint window_pos)
     IconButton *new_button = add_icon_button(new NewIcon(width, color, pen_width));
     this->connect(new_button,
                   &IconButton::clicked,
+                  this,
                   [this]() { Q_EMIT this->graph_new_request(); });
   }
 
@@ -270,11 +281,13 @@ void GraphViewer::add_toolbar(QPoint window_pos)
     IconButton *load_button = add_icon_button(new LoadIcon(width, color, pen_width));
     this->connect(load_button,
                   &IconButton::clicked,
+                  this,
                   [this]() { Q_EMIT this->graph_load_request(); });
 
     IconButton *save_button = add_icon_button(new SaveIcon(width, color, pen_width));
     this->connect(save_button,
                   &IconButton::clicked,
+                  this,
                   [this]() { Q_EMIT this->graph_save_as_request(); });
   }
 
@@ -283,12 +296,14 @@ void GraphViewer::add_toolbar(QPoint window_pos)
     IconButton *import_button = add_icon_button(new ImportIcon(width, color, pen_width));
     this->connect(import_button,
                   &IconButton::clicked,
+                  this,
                   [this]() { Q_EMIT this->graph_import_request(); });
   }
 
   IconButton *dots_button = add_icon_button(new DotsIcon(width, color, pen_width));
   this->connect(dots_button,
                 &IconButton::clicked,
+                this,
                 [this]() { Q_EMIT this->graph_settings_request(); });
 
   if (GN_STYLE->viewer.add_viewport_icon)
@@ -299,6 +314,7 @@ void GraphViewer::add_toolbar(QPoint window_pos)
         new ViewportIcon(width, color, pen_width));
     this->connect(viewport_button,
                   &IconButton::clicked,
+                  this,
                   [this]() { Q_EMIT this->viewport_request(); });
   }
 
@@ -501,7 +517,7 @@ void GraphViewer::dropEvent(QDropEvent *event)
   std::string node_type = event->mimeData()->text().toStdString();
 
   // convert drop position to scene coordinates
-  QPointF scene_pos = this->mapToScene(event->position().toPoint());
+  QPointF scene_pos = this->mapToScene(event->pos());
 
   Q_EMIT this->node_type_dropped(node_type, scene_pos);
   Q_EMIT this->new_node_request(node_type, scene_pos);
@@ -517,7 +533,7 @@ bool GraphViewer::execute_new_node_context_menu()
 
   // add filterbox to the context menu
   QLineEdit *text_box = new QLineEdit(menu);
-  text_box->setPlaceholderText(QStringLiteral("Filter or [SPACE]"));
+  text_box->setPlaceholderText("Filter or [SPACE]");
   text_box->setClearButtonEnabled(true);
   // hesiod::resize_font(text_box, -2);
 
@@ -556,14 +572,14 @@ bool GraphViewer::execute_new_node_context_menu()
     {
       // create submenu if it does not exist or add
       if (!category_map.contains(category))
-        category_map[category] = parent_menu->addMenu(category.c_str());
+        category_map[category] = parent_menu->addMenu(QString::fromStdString(category));
 
       // and set the submenu as the "current" menu
       parent_menu = category_map.at(category);
     }
 
     // eventually add the action at the deepest category level
-    parent_menu->addAction(action_name.c_str());
+    parent_menu->addAction(QString::fromStdString(action_name));
   }
 
   // setup filtering
@@ -573,6 +589,7 @@ bool GraphViewer::execute_new_node_context_menu()
   this->connect(
       text_box,
       &QLineEdit::textEdited,
+      this,
       [this, menu, category_map, &submenu_active, &filtering_active](const QString &text)
       {
         // TODO not sure about this one, feels overly brute forcing
@@ -1259,7 +1276,7 @@ void GraphViewer::remove_node(const std::string &node_id)
 void GraphViewer::save_screenshot(const std::string &fname)
 {
   QPixmap pixMap = this->grab();
-  pixMap.save(fname.c_str());
+  pixMap.save(QString::fromStdString(fname));
 }
 
 void GraphViewer::select_all()
@@ -1309,7 +1326,7 @@ void GraphViewer::unpin_nodes()
 void GraphViewer::wheelEvent(QWheelEvent *event)
 {
   const float factor = 1.2f;
-  QPointF     mouse_scene_pos = this->mapToScene(event->position().toPoint());
+  QPointF     mouse_scene_pos = this->mapToScene(event->pos());
 
   if (event->angleDelta().y() > 0)
     this->scale(factor, factor);
@@ -1317,7 +1334,7 @@ void GraphViewer::wheelEvent(QWheelEvent *event)
     this->scale(1.f / factor, 1.f / factor);
 
   // adjust the view to maintain the zoom centered on the mouse position
-  QPointF new_mouse_scene_pos = this->mapToScene(event->position().toPoint());
+  QPointF new_mouse_scene_pos = this->mapToScene(event->pos());
   QPointF delta = new_mouse_scene_pos - mouse_scene_pos;
   this->translate(delta.x(), delta.y());
 

@@ -62,7 +62,7 @@ void GraphicsComment::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
   QString new_caption = QInputDialog::getMultiLineText(parent,
                                                        "Edit Caption",
                                                        "Enter new caption:",
-                                                       this->comment_text.c_str(),
+                                                       QString::fromStdString(this->comment_text),
                                                        &ok);
 
   if (ok && !new_caption.isEmpty())
@@ -101,7 +101,7 @@ void GraphicsComment::paint(QPainter                       *painter,
 
   painter->drawText(text_rect,
                     Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                    this->comment_text.c_str());
+                    QString::fromStdString(this->comment_text));
 
   painter->restore();
 }

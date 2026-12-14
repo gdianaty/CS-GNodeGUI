@@ -29,7 +29,7 @@ IconButton::IconButton(AbstractIcon *icon, QWidget *parent)
   this->setGraphicsEffect(effect);
 }
 
-void IconButton::enterEvent(QEnterEvent *event)
+void IconButton::enterEvent(QEvent *event)
 {
   this->opacity_factor = 0.5;
   this->update();

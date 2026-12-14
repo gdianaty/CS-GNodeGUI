@@ -62,7 +62,7 @@ void GraphicsNodeGeometry::compute_body_and_header()
 void GraphicsNodeGeometry::compute_caption(const QFontMetrics &fm)
 {
   this->caption_size = fm.size(Qt::TextSingleLine,
-                               this->p_node_proxy->get_caption().c_str());
+                               QString::fromStdString(this->p_node_proxy->get_caption()));
   this->caption_pos = QPointF(this->margin + GN_STYLE->node.padding, this->line_height);
 }
 

@@ -32,7 +32,7 @@ enum PortType
  */
 class NodeProxy : public QObject
 {
-  Q_OBJECT
+  CS_OBJECT(NodeProxy)
 public:
   NodeProxy() = default;
   virtual ~NodeProxy() = default;

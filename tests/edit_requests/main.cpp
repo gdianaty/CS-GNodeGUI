@@ -1,7 +1,11 @@
 #include <functional>
 
-#include <QSignalSpy>
-#include <QtTest>
+#include <iostream>
+#include <memory>
+
+#include <QApplication>
+#include <QKeyEvent>
+#include <QMouseEvent>
 
 #include "gnodegui/graph_viewer.hpp"
 #include "gnodegui/style.hpp"
@@ -99,254 +103,295 @@ LinkEndpoints link_endpoints(gngui::GraphicsLink *link)
           link->get_node_in()->get_id(),
           link->get_node_in()->get_port_id(link->get_port_in_index())};
 }
+
+// --- minimal test harness (CopperSpice does not ship QtTest)
+
+int         failures = 0;
+std::string current_test;
+
+// like QVERIFY / QCOMPARE: report and leave the current function on failure
+#define VERIFY(condition)                                                                \
+  do                                                                                     \
+  {                                                                                      \
+    if (!(condition))                                                                    \
+    {                                                                                    \
+      ++failures;                                                                        \
+      std::cerr << "FAIL " << current_test << " (line " << __LINE__                      \
+                << "): " #condition "\n";                                                \
+      return;                                                                            \
+    }                                                                                    \
+  } while (false)
+
+#define COMPARE(actual, expected) VERIFY((actual) == (expected))
+
+// counts the emissions of a GraphViewer signal, like QSignalSpy::count()
+template <typename... Args>
+std::shared_ptr<int> spy(gngui::GraphViewer &viewer,
+                         void (gngui::GraphViewer::*signal)(Args...))
+{
+  auto count = std::make_shared<int>(0);
+  QObject::connect(&viewer, signal, &viewer, [count](Args...) { ++*count; });
+  return count;
+}
+
+void mouse_click(QWidget                *widget,
+                 Qt::MouseButton         button,
+                 Qt::KeyboardModifiers   modifiers,
+                 QPoint                  pos)
+{
+  QMouseEvent press(QEvent::MouseButtonPress, pos, button, button, modifiers);
+  QApplication::sendEvent(widget, &press);
+  QMouseEvent release(QEvent::MouseButtonRelease, pos, button, Qt::NoButton, modifiers);
+  QApplication::sendEvent(widget, &release);
+}
+
+
+void rejected_connection(bool reverse)
+{
+  TestViewer viewer;
+  auto completed = spy(viewer, &gngui::GraphViewer::connection_finished);
+  int        requests = 0;
+  viewer.connect_request = [&](const LinkEndpoints &link)
+  {
+    ++requests;
+    VERIFY((link == LinkEndpoints{"a", "out", "b", "in"}));
+    VERIFY(viewer.get_links().empty()); // temporary drag was already removed
+  };
+
+  if (reverse)
+    viewer.drag("b", 0, "a", 1);
+  else
+    viewer.drag("a", 1, "b", 0);
+
+  COMPARE(requests, 1);
+  VERIFY(viewer.get_links().empty());
+  COMPARE(*completed, 0);
+
+  // Rejection must leave the next gesture usable.
+  viewer.connect_request = {};
+  viewer.drag("a", 1, "b", 0);
+  COMPARE(viewer.get_links().size(), size_t(1));
+  COMPARE(*completed, 1);
+}
+
+void rejected_replacement_preserves_existing_link()
+{
+  TestViewer viewer;
+  viewer.add_link("a", "out", "b", "in");
+  auto deleted = spy(viewer, &gngui::GraphViewer::connection_deleted);
+  auto completed = spy(viewer, &gngui::GraphViewer::connection_finished);
+  int        requests = 0;
+  viewer.connect_request = [&](const LinkEndpoints &link)
+  {
+    ++requests;
+    VERIFY((link == LinkEndpoints{"c", "out", "b", "in"}));
+    COMPARE(viewer.get_links().size(), size_t(1));
+  };
+  viewer.drag("c", 1, "b", 0);
+
+  COMPARE(requests, 1);
+  COMPARE(viewer.get_links().size(), size_t(1));
+  VERIFY((link_endpoints(viewer.get_links().front()) ==
+           LinkEndpoints{"a", "out", "b", "in"}));
+  COMPARE(*deleted, 0);
+  COMPARE(*completed, 0);
+  VERIFY(!viewer.get_graphics_node_by_id("b")->is_port_available(0));
+}
+
+void accepted_replacement_does_not_echo_edit_notifications()
+{
+  TestViewer viewer;
+  viewer.add_link("a", "out", "b", "in");
+  auto deleted = spy(viewer, &gngui::GraphViewer::connection_deleted);
+  auto completed = spy(viewer, &gngui::GraphViewer::connection_finished);
+  int        requests = 0;
+  viewer.connect_request = [&](const LinkEndpoints &link)
+  {
+    ++requests;
+    VERIFY(viewer.erase_link({"a", "out", "b", "in"}));
+    viewer.add_link(link.node_out, link.port_out, link.node_in, link.port_in);
+  };
+  viewer.drag("c", 1, "b", 0);
+
+  COMPARE(requests, 1);
+  COMPARE(viewer.get_links().size(), size_t(1));
+  VERIFY((link_endpoints(viewer.get_links().front()) ==
+           LinkEndpoints{"c", "out", "b", "in"}));
+  COMPARE(*deleted, 0);
+  COMPARE(*completed, 0);
+}
+
+void invalid_gesture_cleans_temporary_link(bool same_node)
+{
+  TestViewer viewer;
+  int        requests = 0;
+  viewer.connect_request = [&](const LinkEndpoints &) { ++requests; };
+  viewer.drag("a", 1, same_node ? "a" : "b", same_node ? 0 : 1);
+  COMPARE(requests, 0);
+  VERIFY(viewer.get_links().empty());
+  viewer.drag("a", 1, "b", 0);
+  COMPARE(requests, 1);
+  VERIFY(viewer.get_links().empty());
+}
+
+void selection_deletion_is_one_request(bool accept)
+{
+  TestViewer viewer;
+  viewer.add_link("a", "out", "b", "in");
+  viewer.add_link("b", "out", "c", "in");
+  viewer.set_node_as_selected("a");
+  viewer.set_node_as_selected("b");
+  for (auto *link : viewer.get_links())
+    link->setSelected(true);
+
+  auto deleted_nodes = spy(viewer, &gngui::GraphViewer::node_deleted);
+  auto deleted_links = spy(viewer, &gngui::GraphViewer::connection_deleted);
+  auto selection = spy(viewer, &gngui::GraphViewer::selection_has_changed);
+  int        requests = 0;
+  viewer.delete_request =
+      [&](const std::vector<std::string> &ids, const std::vector<LinkEndpoints> &links)
+  {
+    ++requests;
+    COMPARE(ids.size(), size_t(2));
+    COMPARE(links.size(), size_t(2));
+    VERIFY(viewer.get_graphics_node_by_id("a"));
+    VERIFY(viewer.get_graphics_node_by_id("b"));
+    COMPARE(viewer.get_links().size(), size_t(2));
+    if (accept)
+    {
+      // Node removal cleans incident links; subsequent explicit link erasures
+      // must be harmless, even when both the node and its link were selected.
+      for (const auto &id : ids)
+        VERIFY(viewer.erase_node(id));
+      for (const auto &link : links)
+        VERIFY(!viewer.erase_link(link));
+    }
+  };
+  viewer.delete_selection();
+
+  COMPARE(requests, 1);
+  COMPARE(viewer.get_links().size(), accept ? size_t(0) : size_t(2));
+  COMPARE(viewer.get_graphics_node_by_id("a") == nullptr, accept);
+  VERIFY(viewer.get_graphics_node_by_id("c"));
+  COMPARE(viewer.get_graphics_node_by_id("c")->is_port_available(0), accept);
+  COMPARE(*deleted_nodes, 0);
+  COMPARE(*deleted_links, 0);
+  VERIFY(*selection > 0);
+}
+
+void control_click_requests_deletion(bool link)
+{
+  TestViewer viewer;
+  viewer.add_link("a", "out", "b", "in");
+  viewer.resize(1000, 600);
+  viewer.show();
+  viewer.centerOn(200, 0);
+  int requests = 0;
+  viewer.delete_request =
+      [&](const std::vector<std::string> &ids, const std::vector<LinkEndpoints> &links)
+  {
+    ++requests;
+    COMPARE(ids.size(), link ? size_t(0) : size_t(1));
+    COMPARE(links.size(), link ? size_t(1) : size_t(0));
+  };
+  const QPointF
+      pos = link ? viewer.get_links().front()->path().pointAtPercent(0.5)
+                 : viewer.get_graphics_node_by_id("a")->sceneBoundingRect().center();
+  mouse_click(viewer.viewport(),
+                    Qt::RightButton,
+                    Qt::ControlModifier,
+                    viewer.mapFromScene(pos));
+  COMPARE(requests, 1);
+  VERIFY(viewer.get_graphics_node_by_id("a"));
+  COMPARE(viewer.get_links().size(), size_t(1));
+}
+
+void legacy_connection_and_replacement()
+{
+  TestViewer viewer;
+  auto completed = spy(viewer, &gngui::GraphViewer::connection_finished);
+  auto deleted = spy(viewer, &gngui::GraphViewer::connection_deleted);
+  bool replaced = false;
+  QObject::connect(&viewer,
+                   &gngui::GraphViewer::connection_deleted,
+                   &viewer,
+                   [&replaced](std::string, std::string, std::string, std::string, bool flag)
+                   { replaced = flag; });
+  viewer.drag("b", 0, "a", 1);
+  COMPARE(*completed, 1);
+  COMPARE(*deleted, 0);
+  viewer.drag("c", 1, "b", 0);
+  COMPARE(*completed, 2);
+  COMPARE(*deleted, 1);
+  VERIFY(replaced); // replacement defers the legacy update
+  COMPARE(viewer.get_links().size(), size_t(1));
+  VERIFY((link_endpoints(viewer.get_links().front()) ==
+           LinkEndpoints{"c", "out", "b", "in"}));
+}
+
+void legacy_node_deletion_notifies_once()
+{
+  TestViewer viewer;
+  viewer.add_link("a", "out", "b", "in");
+  viewer.add_link("b", "out", "c", "in");
+  auto nodes = spy(viewer, &gngui::GraphViewer::node_deleted);
+  auto links = spy(viewer, &gngui::GraphViewer::connection_deleted);
+  viewer.set_node_as_selected("b");
+  viewer.get_links().front()->setSelected(true);
+  viewer.delete_selection();
+  COMPARE(*nodes, 1);
+  COMPARE(*links, 2);
+  VERIFY(viewer.get_links().empty());
+  VERIFY(!viewer.get_graphics_node_by_id("b"));
+  VERIFY(viewer.get_graphics_node_by_id("c")->is_port_available(0));
+}
+
+void missing_scene_items_are_harmless()
+{
+  TestViewer viewer;
+  VERIFY(!viewer.erase_node("missing"));
+  VERIFY(!viewer.erase_link({"a", "out", "b", "in"}));
+  VERIFY(viewer.erase_node("a"));
+  VERIFY(!viewer.erase_node("a"));
+}
+
+template <typename Test, typename... Args>
+void run(const std::string &name, Test test, Args... args)
+{
+  current_test = name;
+  const int before = failures;
+  test(args...);
+  std::cout << (failures == before ? "PASS " : "FAIL ") << name << std::endl;
+}
+
 } // namespace
 
-class EditRequestsTest : public QObject
+int main(int argc, char *argv[])
 {
-  Q_OBJECT
+  QApplication app(argc, argv);
 
-private Q_SLOTS:
-  void initTestCase()
-  {
-    GN_STYLE->viewer.add_toolbar = false;
-    qRegisterMetaType<std::string>();
-  }
+  GN_STYLE->viewer.add_toolbar = false;
 
-  void rejected_connection_data()
-  {
-    QTest::addColumn<bool>("reverse");
-    QTest::newRow("output-to-input") << false;
-    QTest::newRow("input-to-output") << true;
-  }
+  run("rejected_connection(output-to-input)", rejected_connection, false);
+  run("rejected_connection(input-to-output)", rejected_connection, true);
+  run("rejected_replacement_preserves_existing_link",
+      rejected_replacement_preserves_existing_link);
+  run("accepted_replacement_does_not_echo_edit_notifications",
+      accepted_replacement_does_not_echo_edit_notifications);
+  run("invalid_gesture_cleans_temporary_link(same-node)",
+      invalid_gesture_cleans_temporary_link,
+      true);
+  run("invalid_gesture_cleans_temporary_link(same-direction)",
+      invalid_gesture_cleans_temporary_link,
+      false);
+  run("selection_deletion_is_one_request(reject)", selection_deletion_is_one_request, false);
+  run("selection_deletion_is_one_request(accept)", selection_deletion_is_one_request, true);
+  run("control_click_requests_deletion(node)", control_click_requests_deletion, false);
+  run("control_click_requests_deletion(link)", control_click_requests_deletion, true);
+  run("legacy_connection_and_replacement", legacy_connection_and_replacement);
+  run("legacy_node_deletion_notifies_once", legacy_node_deletion_notifies_once);
+  run("missing_scene_items_are_harmless", missing_scene_items_are_harmless);
 
-  void rejected_connection()
-  {
-    QFETCH(bool, reverse);
-    TestViewer viewer;
-    QSignalSpy completed(&viewer, &gngui::GraphViewer::connection_finished);
-    int        requests = 0;
-    viewer.connect_request = [&](const LinkEndpoints &link)
-    {
-      ++requests;
-      QVERIFY((link == LinkEndpoints{"a", "out", "b", "in"}));
-      QVERIFY(viewer.get_links().empty()); // temporary drag was already removed
-    };
-
-    if (reverse)
-      viewer.drag("b", 0, "a", 1);
-    else
-      viewer.drag("a", 1, "b", 0);
-
-    QCOMPARE(requests, 1);
-    QVERIFY(viewer.get_links().empty());
-    QCOMPARE(completed.count(), 0);
-
-    // Rejection must leave the next gesture usable.
-    viewer.connect_request = {};
-    viewer.drag("a", 1, "b", 0);
-    QCOMPARE(viewer.get_links().size(), size_t(1));
-    QCOMPARE(completed.count(), 1);
-  }
-
-  void rejected_replacement_preserves_existing_link()
-  {
-    TestViewer viewer;
-    viewer.add_link("a", "out", "b", "in");
-    QSignalSpy deleted(&viewer, &gngui::GraphViewer::connection_deleted);
-    QSignalSpy completed(&viewer, &gngui::GraphViewer::connection_finished);
-    int        requests = 0;
-    viewer.connect_request = [&](const LinkEndpoints &link)
-    {
-      ++requests;
-      QVERIFY((link == LinkEndpoints{"c", "out", "b", "in"}));
-      QCOMPARE(viewer.get_links().size(), size_t(1));
-    };
-    viewer.drag("c", 1, "b", 0);
-
-    QCOMPARE(requests, 1);
-    QCOMPARE(viewer.get_links().size(), size_t(1));
-    QVERIFY((link_endpoints(viewer.get_links().front()) ==
-             LinkEndpoints{"a", "out", "b", "in"}));
-    QCOMPARE(deleted.count(), 0);
-    QCOMPARE(completed.count(), 0);
-    QVERIFY(!viewer.get_graphics_node_by_id("b")->is_port_available(0));
-  }
-
-  void accepted_replacement_does_not_echo_edit_notifications()
-  {
-    TestViewer viewer;
-    viewer.add_link("a", "out", "b", "in");
-    QSignalSpy deleted(&viewer, &gngui::GraphViewer::connection_deleted);
-    QSignalSpy completed(&viewer, &gngui::GraphViewer::connection_finished);
-    int        requests = 0;
-    viewer.connect_request = [&](const LinkEndpoints &link)
-    {
-      ++requests;
-      QVERIFY(viewer.erase_link({"a", "out", "b", "in"}));
-      viewer.add_link(link.node_out, link.port_out, link.node_in, link.port_in);
-    };
-    viewer.drag("c", 1, "b", 0);
-
-    QCOMPARE(requests, 1);
-    QCOMPARE(viewer.get_links().size(), size_t(1));
-    QVERIFY((link_endpoints(viewer.get_links().front()) ==
-             LinkEndpoints{"c", "out", "b", "in"}));
-    QCOMPARE(deleted.count(), 0);
-    QCOMPARE(completed.count(), 0);
-  }
-
-  void invalid_gesture_cleans_temporary_link_data()
-  {
-    QTest::addColumn<bool>("same_node");
-    QTest::newRow("same-node") << true;
-    QTest::newRow("same-direction") << false;
-  }
-
-  void invalid_gesture_cleans_temporary_link()
-  {
-    QFETCH(bool, same_node);
-    TestViewer viewer;
-    int        requests = 0;
-    viewer.connect_request = [&](const LinkEndpoints &) { ++requests; };
-    viewer.drag("a", 1, same_node ? "a" : "b", same_node ? 0 : 1);
-    QCOMPARE(requests, 0);
-    QVERIFY(viewer.get_links().empty());
-    viewer.drag("a", 1, "b", 0);
-    QCOMPARE(requests, 1);
-    QVERIFY(viewer.get_links().empty());
-  }
-
-  void selection_deletion_is_one_request_data()
-  {
-    QTest::addColumn<bool>("accept");
-    QTest::newRow("reject") << false;
-    QTest::newRow("accept") << true;
-  }
-
-  void selection_deletion_is_one_request()
-  {
-    QFETCH(bool, accept);
-    TestViewer viewer;
-    viewer.add_link("a", "out", "b", "in");
-    viewer.add_link("b", "out", "c", "in");
-    viewer.set_node_as_selected("a");
-    viewer.set_node_as_selected("b");
-    for (auto *link : viewer.get_links())
-      link->setSelected(true);
-
-    QSignalSpy deleted_nodes(&viewer, &gngui::GraphViewer::node_deleted);
-    QSignalSpy deleted_links(&viewer, &gngui::GraphViewer::connection_deleted);
-    QSignalSpy selection(&viewer, &gngui::GraphViewer::selection_has_changed);
-    int        requests = 0;
-    viewer.delete_request =
-        [&](const std::vector<std::string> &ids, const std::vector<LinkEndpoints> &links)
-    {
-      ++requests;
-      QCOMPARE(ids.size(), size_t(2));
-      QCOMPARE(links.size(), size_t(2));
-      QVERIFY(viewer.get_graphics_node_by_id("a"));
-      QVERIFY(viewer.get_graphics_node_by_id("b"));
-      QCOMPARE(viewer.get_links().size(), size_t(2));
-      if (accept)
-      {
-        // Node removal cleans incident links; subsequent explicit link erasures
-        // must be harmless, even when both the node and its link were selected.
-        for (const auto &id : ids)
-          QVERIFY(viewer.erase_node(id));
-        for (const auto &link : links)
-          QVERIFY(!viewer.erase_link(link));
-      }
-    };
-    viewer.delete_selection();
-
-    QCOMPARE(requests, 1);
-    QCOMPARE(viewer.get_links().size(), accept ? size_t(0) : size_t(2));
-    QCOMPARE(viewer.get_graphics_node_by_id("a") == nullptr, accept);
-    QVERIFY(viewer.get_graphics_node_by_id("c"));
-    QCOMPARE(viewer.get_graphics_node_by_id("c")->is_port_available(0), accept);
-    QCOMPARE(deleted_nodes.count(), 0);
-    QCOMPARE(deleted_links.count(), 0);
-    QVERIFY(selection.count() > 0);
-  }
-
-  void control_click_requests_deletion_data()
-  {
-    QTest::addColumn<bool>("link");
-    QTest::newRow("node") << false;
-    QTest::newRow("link") << true;
-  }
-
-  void control_click_requests_deletion()
-  {
-    QFETCH(bool, link);
-    TestViewer viewer;
-    viewer.add_link("a", "out", "b", "in");
-    viewer.resize(1000, 600);
-    viewer.show();
-    viewer.centerOn(200, 0);
-    int requests = 0;
-    viewer.delete_request =
-        [&](const std::vector<std::string> &ids, const std::vector<LinkEndpoints> &links)
-    {
-      ++requests;
-      QCOMPARE(ids.size(), link ? size_t(0) : size_t(1));
-      QCOMPARE(links.size(), link ? size_t(1) : size_t(0));
-    };
-    const QPointF
-        pos = link ? viewer.get_links().front()->path().pointAtPercent(0.5)
-                   : viewer.get_graphics_node_by_id("a")->sceneBoundingRect().center();
-    QTest::mouseClick(viewer.viewport(),
-                      Qt::RightButton,
-                      Qt::ControlModifier,
-                      viewer.mapFromScene(pos));
-    QCOMPARE(requests, 1);
-    QVERIFY(viewer.get_graphics_node_by_id("a"));
-    QCOMPARE(viewer.get_links().size(), size_t(1));
-  }
-
-  void legacy_connection_and_replacement()
-  {
-    TestViewer viewer;
-    QSignalSpy completed(&viewer, &gngui::GraphViewer::connection_finished);
-    QSignalSpy deleted(&viewer, &gngui::GraphViewer::connection_deleted);
-    viewer.drag("b", 0, "a", 1);
-    QCOMPARE(completed.count(), 1);
-    QCOMPARE(deleted.count(), 0);
-    viewer.drag("c", 1, "b", 0);
-    QCOMPARE(completed.count(), 2);
-    QCOMPARE(deleted.count(), 1);
-    QVERIFY(deleted.front().at(4).toBool()); // replacement defers the legacy update
-    QCOMPARE(viewer.get_links().size(), size_t(1));
-    QVERIFY((link_endpoints(viewer.get_links().front()) ==
-             LinkEndpoints{"c", "out", "b", "in"}));
-  }
-
-  void legacy_node_deletion_notifies_once()
-  {
-    TestViewer viewer;
-    viewer.add_link("a", "out", "b", "in");
-    viewer.add_link("b", "out", "c", "in");
-    QSignalSpy nodes(&viewer, &gngui::GraphViewer::node_deleted);
-    QSignalSpy links(&viewer, &gngui::GraphViewer::connection_deleted);
-    viewer.set_node_as_selected("b");
-    viewer.get_links().front()->setSelected(true);
-    viewer.delete_selection();
-    QCOMPARE(nodes.count(), 1);
-    QCOMPARE(links.count(), 2);
-    QVERIFY(viewer.get_links().empty());
-    QVERIFY(!viewer.get_graphics_node_by_id("b"));
-    QVERIFY(viewer.get_graphics_node_by_id("c")->is_port_available(0));
-  }
-
-  void missing_scene_items_are_harmless()
-  {
-    TestViewer viewer;
-    QVERIFY(!viewer.erase_node("missing"));
-    QVERIFY(!viewer.erase_link({"a", "out", "b", "in"}));
-    QVERIFY(viewer.erase_node("a"));
-    QVERIFY(!viewer.erase_node("a"));
-  }
-};
-
-QTEST_MAIN(EditRequestsTest)
-#include "main.moc"
+  std::cout << (failures ? "FAILED" : "ALL PASSED") << std::endl;
+  return failures ? 1 : 0;
+}

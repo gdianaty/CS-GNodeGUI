@@ -73,7 +73,7 @@ private:
 
 class MyNodeWidget : public QWidget
 {
-  Q_OBJECT
+  CS_OBJECT(MyNodeWidget)
 public:
   // binding can be done differently, weak_ptr here if shared_ptr are
   // used elsewhere for the model nodes, more convenient for lifetime
@@ -86,6 +86,7 @@ public:
     auto *button = new QPushButton("button", this);
     this->connect(button,
                   &QPushButton::pressed,
+                  this,
                   [this]()
                   {
                     if (auto m = this->model.lock())
@@ -205,12 +206,12 @@ int main(int argc, char *argv[])
   auto *node3_proxy = new gngui::TypedNodeProxy<MyNode>(node3);
   auto *node3_widget = new MyNodeWidget(node3);
 
-  std::string id1 = ed.add_node(QPointer(node1_proxy), QPointF(100, 300));
+  std::string id1 = ed.add_node(node1_proxy, QPointF(100, 300));
   ed.get_graphics_node_by_id(id1)->set_widget(node1_widget, QSize(256, 256));
 
-  std::string id2 = ed.add_node(QPointer(node2_proxy), QPointF(500, 450));
+  std::string id2 = ed.add_node(node2_proxy, QPointF(500, 450));
 
-  std::string id3 = ed.add_node(QPointer(node3_proxy), QPointF(700, 250));
+  std::string id3 = ed.add_node(node3_proxy, QPointF(700, 250));
   ed.get_graphics_node_by_id(id3)->set_widget(node3_widget); //, QSize(256, 256));
 
   ed.add_link(id1, "out1", id2, "in1");
@@ -228,5 +229,3 @@ int main(int argc, char *argv[])
 
   return app.exec();
 }
-
-#include "main.moc" // <--- REQUIRED for moc on main.cpp

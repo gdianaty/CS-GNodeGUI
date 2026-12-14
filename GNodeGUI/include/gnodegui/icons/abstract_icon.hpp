@@ -19,6 +19,7 @@
 
 #pragma once
 #include <QGraphicsPathItem>
+#include <QObject>
 
 namespace gngui
 {
@@ -33,7 +34,7 @@ namespace gngui
  */
 class AbstractIcon : public QObject, public QGraphicsPathItem
 {
-  Q_OBJECT
+  CS_OBJECT_MULTIPLE(AbstractIcon, QObject)
 
 public:
   /**
@@ -78,11 +79,12 @@ public:
    */
   float get_width() const { return this->width; }
 
-Q_SIGNALS:
+public:
   /**
    * @brief Signal emitted when the icon is clicked.
    */
-  void hit_icon();
+  CS_SIGNAL_1(Public, void hit_icon())
+  CS_SIGNAL_2(hit_icon)
 
 protected:
   /**

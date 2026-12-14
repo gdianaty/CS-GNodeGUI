@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QStyle>
+#include <QTextDocument>
 
 #include "gnodegui/graphics_group.hpp"
 #include "gnodegui/graphics_link.hpp"
@@ -206,7 +207,7 @@ nlohmann::json GraphicsGroup::json_to() const
 {
   nlohmann::json json;
 
-  json["caption"] = this->caption_item->document()->toRawText().toStdString();
+  json["caption"] = this->caption_item->document()->toPlainText().toStdString();
   json["color"] = {this->color.red(),
                    this->color.green(),
                    this->color.blue(),
@@ -421,7 +422,7 @@ void GraphicsGroup::rearrange_z_order_by_size()
 
 void GraphicsGroup::set_caption(const std::string &new_caption)
 {
-  this->caption_item->setPlainText(new_caption.c_str());
+  this->caption_item->setPlainText(QString::fromStdString(new_caption));
   this->update_caption_position();
 }
 

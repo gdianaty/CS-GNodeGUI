@@ -14,16 +14,39 @@ This library is currently used in the [Hesiod](https://github.com/otto-link/Hesi
 
 ## Build Instructions
 
+This branch is a port to [CopperSpice](https://www.copperspice.com/) (CsCore and
+CsGui, C++20). No `moc` step is involved.
+
 1. Clone the repository:
    ```bash
-   git clone --recurse-submodules https://github.com/otto-link/GNodeGUI.git
+   git clone https://github.com/otto-link/GNodeGUI.git
    ```
-2. Build using CMake:
+2. Build using CMake, pointing `CMAKE_PREFIX_PATH` at the CopperSpice install
+   prefix:
    ```bash
-   mkdir build && cd build
-   cmake ..
-   make
+   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/path/to/copperspice
+   cmake --build build
+   ctest --test-dir build
    ```
+
+`spdlog` and `nlohmann_json` are used from an installed package when CMake finds
+one and are fetched with `FetchContent` otherwise. On Windows the demo and the
+test get the CopperSpice DLLs and the platform plugin copied next to them.
+
+### Differences with the Qt version
+
+- Classes use `CS_OBJECT`, and signals are declared with `CS_SIGNAL_1` /
+  `CS_SIGNAL_2`. Signal names and arguments are unchanged.
+- A lambda connection needs a receiver object:
+  `connect(viewer, &gngui::GraphViewer::node_selected, viewer, [](std::string id) {});`
+- `QString` has no implicit conversion from `const char *` or `std::string`; use
+  `QString::fromStdString`.
+- `gnodegui/node_proxy.hpp` undefines the `IN` and `OUT` macros of `<windows.h>`,
+  which clash with `gngui::PortType::IN` / `OUT`.
+- A group caption is serialized with `QTextDocument::toPlainText` (CopperSpice
+  has no `toRawText`).
+- The edit request tests use a small built-in harness, as CopperSpice does not
+  ship QtTest.
 
 ## Application-owned graph editing
 

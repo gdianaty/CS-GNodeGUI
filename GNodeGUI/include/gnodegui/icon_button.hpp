@@ -38,7 +38,7 @@ namespace gngui
  */
 class IconButton : public QWidget
 {
-  Q_OBJECT
+  CS_OBJECT(IconButton)
 
 public:
   /**
@@ -49,14 +49,15 @@ public:
    */
   IconButton(AbstractIcon *icon, QWidget *parent = nullptr);
 
-Q_SIGNALS:
+public:
   /**
    * @brief Signal emitted when the button is clicked (left button press).
    */
-  void clicked();
+  CS_SIGNAL_1(Public, void clicked())
+  CS_SIGNAL_2(clicked)
 
 protected:
-  void enterEvent(QEnterEvent *event) override;
+  void enterEvent(QEvent *event) override;
   void leaveEvent(QEvent *event) override;
   void mousePressEvent(QMouseEvent *event) override;
   void mouseReleaseEvent(QMouseEvent *event) override;

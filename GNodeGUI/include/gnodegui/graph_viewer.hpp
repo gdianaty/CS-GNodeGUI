@@ -31,7 +31,7 @@ struct LinkEndpoints
 
 class GraphViewer : public QGraphicsView
 {
-  Q_OBJECT
+  CS_OBJECT(GraphViewer)
 
 public:
   explicit GraphViewer(std::string id = "graph", QWidget *parent = nullptr);
@@ -106,19 +106,27 @@ public:
   void export_to_graphviz(const std::string &fname = "export.dot");
   void save_screenshot(const std::string &fname = "screenshot.png");
 
-public Q_SLOTS:
+public:
 
   // --- Qt slots
 
-  void on_compute_finished(const std::string &node_id);
-  void on_compute_started(const std::string &node_id);
-  void on_node_reload_request(const std::string &node_id);
-  void on_node_settings_request(const std::string &node_id);
-  void on_node_right_clicked(const std::string &node_id, QPointF scene_pos);
-  void on_update_finished();
-  void on_update_started();
+  CS_SLOT_1(Public, void on_compute_finished(const std::string &node_id))
+  CS_SLOT_2(on_compute_finished)
+  CS_SLOT_1(Public, void on_compute_started(const std::string &node_id))
+  CS_SLOT_2(on_compute_started)
+  CS_SLOT_1(Public, void on_node_reload_request(const std::string &node_id))
+  CS_SLOT_2(on_node_reload_request)
+  CS_SLOT_1(Public, void on_node_settings_request(const std::string &node_id))
+  CS_SLOT_2(on_node_settings_request)
+  CS_SLOT_1(Public, void on_node_right_clicked(const std::string &node_id, QPointF scene_pos))
+  CS_SLOT_2(on_node_right_clicked)
+  CS_SLOT_1(Public, void on_update_finished())
+  CS_SLOT_2(on_update_finished)
+  CS_SLOT_1(Public, void on_update_started())
+  CS_SLOT_2(on_update_started)
 
-Q_SIGNALS:
+public:
+  // --- CopperSpice signals
 
   // NB - signal arguments are passed by value on purpose: a reference is only
   // valid for the duration of the emit and can dangle when the slot runs later
@@ -126,54 +134,75 @@ Q_SIGNALS:
 
   // --- Link signals
 
-  void connection_deleted(std::string id_out,
-                          std::string port_id_out,
-                          std::string to_in,
-                          std::string port_id_in,
-                          bool        link_will_be_replaced);
-  void connection_dropped(std::string node_id, std::string port_id, QPointF scene_pos);
-  void connection_finished(std::string id_out,
-                           std::string port_id_out,
-                           std::string to_in,
-                           std::string port_id_in);
-  void connection_started(std::string id_from, std::string port_id_from);
+  CS_SIGNAL_1(Public, void connection_deleted(std::string id_out, std::string port_id_out, std::string to_in, std::string port_id_in, bool link_will_be_replaced))
+  CS_SIGNAL_2(connection_deleted, id_out, port_id_out, to_in, port_id_in, link_will_be_replaced)
+  CS_SIGNAL_1(Public, void connection_dropped(std::string node_id, std::string port_id, QPointF scene_pos))
+  CS_SIGNAL_2(connection_dropped, node_id, port_id, scene_pos)
+  CS_SIGNAL_1(Public, void connection_finished(std::string id_out, std::string port_id_out, std::string to_in, std::string port_id_in))
+  CS_SIGNAL_2(connection_finished, id_out, port_id_out, to_in, port_id_in)
+  CS_SIGNAL_1(Public, void connection_started(std::string id_from, std::string port_id_from))
+  CS_SIGNAL_2(connection_started, id_from, port_id_from)
 
   // --- Graph signals
 
-  void graph_automatic_node_layout_request();
-  void graph_clear_request();
-  void graph_import_request();
-  void graph_load_request();
-  void graph_new_request();
-  void graph_reload_request();
-  void graph_save_as_request();
-  void graph_save_request();
-  void graph_settings_request();
+  CS_SIGNAL_1(Public, void graph_automatic_node_layout_request())
+  CS_SIGNAL_2(graph_automatic_node_layout_request)
+  CS_SIGNAL_1(Public, void graph_clear_request())
+  CS_SIGNAL_2(graph_clear_request)
+  CS_SIGNAL_1(Public, void graph_import_request())
+  CS_SIGNAL_2(graph_import_request)
+  CS_SIGNAL_1(Public, void graph_load_request())
+  CS_SIGNAL_2(graph_load_request)
+  CS_SIGNAL_1(Public, void graph_new_request())
+  CS_SIGNAL_2(graph_new_request)
+  CS_SIGNAL_1(Public, void graph_reload_request())
+  CS_SIGNAL_2(graph_reload_request)
+  CS_SIGNAL_1(Public, void graph_save_as_request())
+  CS_SIGNAL_2(graph_save_as_request)
+  CS_SIGNAL_1(Public, void graph_save_request())
+  CS_SIGNAL_2(graph_save_request)
+  CS_SIGNAL_1(Public, void graph_settings_request())
+  CS_SIGNAL_2(graph_settings_request)
 
   // --- Node signals
 
-  void new_graphics_node_request(std::string node_id, QPointF scene_pos);
-  void new_node_request(std::string type, QPointF scene_pos);
-  void node_deleted(std::string node_id);
-  void node_deselected(std::string node_id);
-  void node_reload_request(std::string node_id);
-  void node_selected(std::string node_id);
-  void node_settings_request(std::string node_id);
-  void node_right_clicked(std::string node_id, QPointF scene_pos);
-  void node_type_dropped(std::string node_type, QPointF scene_pos);
-  void nodes_copy_request(std::vector<std::string> id_list,
-                          std::vector<QPointF>     scene_pos_list);
-  void nodes_duplicate_request(std::vector<std::string> id_list,
-                               std::vector<QPointF>     scene_pos_list);
-  void nodes_paste_request();
+  CS_SIGNAL_1(Public, void new_graphics_node_request(std::string node_id, QPointF scene_pos))
+  CS_SIGNAL_2(new_graphics_node_request, node_id, scene_pos)
+  CS_SIGNAL_1(Public, void new_node_request(std::string type, QPointF scene_pos))
+  CS_SIGNAL_2(new_node_request, type, scene_pos)
+  CS_SIGNAL_1(Public, void node_deleted(std::string node_id))
+  CS_SIGNAL_2(node_deleted, node_id)
+  CS_SIGNAL_1(Public, void node_deselected(std::string node_id))
+  CS_SIGNAL_2(node_deselected, node_id)
+  CS_SIGNAL_1(Public, void node_reload_request(std::string node_id))
+  CS_SIGNAL_2(node_reload_request, node_id)
+  CS_SIGNAL_1(Public, void node_selected(std::string node_id))
+  CS_SIGNAL_2(node_selected, node_id)
+  CS_SIGNAL_1(Public, void node_settings_request(std::string node_id))
+  CS_SIGNAL_2(node_settings_request, node_id)
+  CS_SIGNAL_1(Public, void node_right_clicked(std::string node_id, QPointF scene_pos))
+  CS_SIGNAL_2(node_right_clicked, node_id, scene_pos)
+  CS_SIGNAL_1(Public, void node_type_dropped(std::string node_type, QPointF scene_pos))
+  CS_SIGNAL_2(node_type_dropped, node_type, scene_pos)
+  CS_SIGNAL_1(Public, void nodes_copy_request(std::vector<std::string> id_list, std::vector<QPointF> scene_pos_list))
+  CS_SIGNAL_2(nodes_copy_request, id_list, scene_pos_list)
+  CS_SIGNAL_1(Public, void nodes_duplicate_request(std::vector<std::string> id_list, std::vector<QPointF> scene_pos_list))
+  CS_SIGNAL_2(nodes_duplicate_request, id_list, scene_pos_list)
+  CS_SIGNAL_1(Public, void nodes_paste_request())
+  CS_SIGNAL_2(nodes_paste_request)
 
   // --- Global signals
 
-  void quit_request();
-  void selection_has_changed();
-  void viewport_request();
-  void rubber_band_selection_started();
-  void rubber_band_selection_finished();
+  CS_SIGNAL_1(Public, void quit_request())
+  CS_SIGNAL_2(quit_request)
+  CS_SIGNAL_1(Public, void selection_has_changed())
+  CS_SIGNAL_2(selection_has_changed)
+  CS_SIGNAL_1(Public, void viewport_request())
+  CS_SIGNAL_2(viewport_request)
+  CS_SIGNAL_1(Public, void rubber_band_selection_started())
+  CS_SIGNAL_2(rubber_band_selection_started)
+  CS_SIGNAL_1(Public, void rubber_band_selection_finished())
+  CS_SIGNAL_2(rubber_band_selection_finished)
 
 protected:
   // User edits arrive here BEFORE established nodes/links are changed. Override
@@ -201,16 +230,16 @@ protected:
   void dragMoveEvent(QDragMoveEvent *event) override;
   void dropEvent(QDropEvent *event) override;
 
-private Q_SLOTS:
-  void on_connection_dropped(GraphicsNode *from, int port_index, QPointF scene_pos);
+private:
+  CS_SLOT_1(Private, void on_connection_dropped(GraphicsNode *from, int port_index, QPointF scene_pos))
+  CS_SLOT_2(on_connection_dropped)
 
   // reordered: 'from' is 'output' and 'to' is 'input'
-  void on_connection_finished(GraphicsNode *from_node,
-                              int           port_from_index,
-                              GraphicsNode *to_node,
-                              int           port_to_index);
+  CS_SLOT_1(Private, void on_connection_finished(GraphicsNode *from_node, int port_from_index, GraphicsNode *to_node, int port_to_index))
+  CS_SLOT_2(on_connection_finished)
 
-  void on_connection_started(GraphicsNode *from_node, int port_index);
+  CS_SLOT_1(Private, void on_connection_started(GraphicsNode *from_node, int port_index))
+  CS_SLOT_2(on_connection_started)
 
 private:
   void delete_graphics_link(GraphicsLink *,
