@@ -13,6 +13,5 @@ target_include_directories(${PROJECT_NAME}
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # Link libraries (public: the installed headers expose these dependencies)
-target_link_libraries(
-  ${PROJECT_NAME} PUBLIC spdlog::spdlog CopperSpice::CsCore CopperSpice::CsGui
-                         nlohmann_json::nlohmann_json)
+target_link_libraries(${PROJECT_NAME} PUBLIC CopperSpice::CsCore
+                                             CopperSpice::CsGui)

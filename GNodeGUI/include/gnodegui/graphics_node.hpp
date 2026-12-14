@@ -11,7 +11,7 @@
 #include <QPointer>
 #include <QWidget>
 
-#include "nlohmann/json.hpp"
+#include <QJsonObject>
 
 #include "gnodegui/graphics_link.hpp"
 #include "gnodegui/graphics_node_geometry.hpp"
@@ -31,8 +31,8 @@ public:
 
   // --- Serializzation
 
-  void           json_from(const nlohmann::json &json);
-  nlohmann::json json_to() const;
+  void        json_from(const QJsonObject &json);
+  QJsonObject json_to() const;
 
   // --- Getters
 

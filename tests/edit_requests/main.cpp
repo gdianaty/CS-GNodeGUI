@@ -4,10 +4,13 @@
 #include <memory>
 
 #include <QApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QKeyEvent>
 #include <QMouseEvent>
 
 #include "gnodegui/graph_viewer.hpp"
+#include "gnodegui/logger.hpp"
 #include "gnodegui/style.hpp"
 
 using gngui::LinkEndpoints;
@@ -355,6 +358,58 @@ void missing_scene_items_are_harmless()
   VERIFY(!viewer.erase_node("a"));
 }
 
+void json_round_trip_restores_nodes_and_links()
+{
+  TestViewer source;
+  source.add_link("a", "out", "b", "in");
+  source.get_graphics_node_by_id("c")->setPos(123, 456);
+
+  // through text, as an application saving to a file would do
+  const QString     text = QJsonDocument(source.json_to()).toJsonString();
+  const QJsonObject json = QJsonDocument::fromJson(text).object();
+  COMPARE(json["nodes"].toArray().size(), 3);
+  COMPARE(json["links"].toArray().size(), 1);
+
+  // json_from clears the scene and asks the application to recreate each node
+  TestViewer target;
+  QObject::connect(&target,
+                   &gngui::GraphViewer::new_graphics_node_request,
+                   &target,
+                   [&target](std::string node_id, QPointF scene_pos)
+                   {
+                     auto *proxy = new TestNode;
+                     proxy->setParent(&target);
+                     target.add_node(proxy, scene_pos, node_id);
+                   });
+  target.json_from(json);
+
+  VERIFY(target.get_graphics_node_by_id("a"));
+  VERIFY(target.get_graphics_node_by_id("c"));
+  COMPARE(target.get_graphics_node_by_id("c")->scenePos(), QPointF(123, 456));
+  COMPARE(target.get_links().size(), size_t(1));
+  VERIFY((link_endpoints(target.get_links().front()) ==
+          LinkEndpoints{"a", "out", "b", "in"}));
+}
+
+std::vector<std::pair<gngui::LogLevel, std::string>> logged;
+
+void log_callback_receives_formatted_messages()
+{
+  const gngui::LogCallback previous = gngui::Logger::get_callback();
+  logged.clear();
+  gngui::Logger::set_callback([](gngui::LogLevel level, const std::string &message)
+                              { logged.emplace_back(level, message); });
+  gngui::Logger::log()->warn("node {} has {} ports", "a", 2);
+
+  gngui::Logger::set_callback(nullptr);
+  gngui::Logger::log()->error("dropped");
+
+  gngui::Logger::set_callback(previous);
+  COMPARE(logged.size(), size_t(1));
+  VERIFY(logged.front().first == gngui::LogLevel::warn);
+  COMPARE(logged.front().second, std::string("node a has 2 ports"));
+}
+
 template <typename Test, typename... Args>
 void run(const std::string &name, Test test, Args... args)
 {
@@ -391,6 +446,10 @@ int main(int argc, char *argv[])
   run("legacy_connection_and_replacement", legacy_connection_and_replacement);
   run("legacy_node_deletion_notifies_once", legacy_node_deletion_notifies_once);
   run("missing_scene_items_are_harmless", missing_scene_items_are_harmless);
+  run("json_round_trip_restores_nodes_and_links",
+      json_round_trip_restores_nodes_and_links);
+  run("log_callback_receives_formatted_messages",
+      log_callback_receives_formatted_messages);
 
   std::cout << (failures ? "FAILED" : "ALL PASSED") << std::endl;
   return failures ? 1 : 0;

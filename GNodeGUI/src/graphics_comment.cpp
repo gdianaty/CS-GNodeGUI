@@ -1,6 +1,7 @@
 /* Copyright (c) 2025 Otto Link. Distributed under the terms of the GNU General
  * Public License. The full license is in the file LICENSE, distributed with
  * this software. */
+#include <QJsonArray>
 #include <QApplication>
 #include <QGraphicsScene>
 #include <QGraphicsView>
@@ -25,26 +26,22 @@ GraphicsComment::GraphicsComment(QGraphicsItem *parent) : QGraphicsRectItem(pare
   this->set_comment_text("Comment.");
 }
 
-void GraphicsComment::json_from(const nlohmann::json &json)
+void GraphicsComment::json_from(const QJsonObject &json)
 {
-  if (json.contains("position") && json["position"].is_array() &&
-      json["position"].size() == 2)
-  {
-    float x = json["position"][0].get<float>();
-    float y = json["position"][1].get<float>();
-    this->setPos(x, y);
-  }
+  const QJsonArray pos = json["position"].toArray();
+  if (pos.size() == 2)
+    this->setPos(pos.at(0).toDouble(), pos.at(1).toDouble());
 
   if (json.contains("comment_text"))
-    this->set_comment_text(json["comment_text"].get<std::string>());
+    this->set_comment_text(json["comment_text"].toString().toStdString());
 }
 
-nlohmann::json GraphicsComment::json_to() const
+QJsonObject GraphicsComment::json_to() const
 {
-  nlohmann::json json;
+  QJsonObject json;
 
-  json["comment_text"] = this->comment_text;
-  json["position"] = {this->pos().x(), this->pos().y()};
+  json["comment_text"] = QString::fromStdString(this->comment_text);
+  json["position"] = QJsonArray{this->pos().x(), this->pos().y()};
 
   return json;
 }

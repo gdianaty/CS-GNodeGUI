@@ -6,9 +6,8 @@
 
 #include <QGraphicsItem>
 #include <QGraphicsView>
-#include <QJsonObject>
 
-#include "nlohmann/json.hpp"
+#include <QJsonObject>
 
 #include "gnodegui/graphics_link.hpp"
 #include "gnodegui/graphics_node.hpp"
@@ -38,8 +37,8 @@ public:
 
   // --- Serializzation
 
-  void           json_from(nlohmann::json json, bool clear_existing_content = true);
-  nlohmann::json json_to() const;
+  void        json_from(const QJsonObject &json, bool clear_existing_content = true);
+  QJsonObject json_to() const;
 
   // --- Add
 

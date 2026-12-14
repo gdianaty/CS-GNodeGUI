@@ -4,7 +4,7 @@
 #pragma once
 #include <memory>
 
-#include "nlohmann/json.hpp"
+#include <QJsonObject>
 
 #include <QCursor>
 #include <QGraphicsRectItem>
@@ -20,8 +20,8 @@ class GraphicsGroup : public QGraphicsRectItem
 public:
   GraphicsGroup(QGraphicsItem *parent = nullptr);
 
-  void           json_from(const nlohmann::json &json);
-  nlohmann::json json_to() const;
+  void        json_from(const QJsonObject &json);
+  QJsonObject json_to() const;
 
   void set_caption(const std::string &new_caption);
   void set_color(const QColor &new_color);

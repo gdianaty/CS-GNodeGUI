@@ -1,6 +1,7 @@
 /* Copyright (c) 2024 Otto Link. Distributed under the terms of the GNU General
  * Public License. The full license is in the file LICENSE, distributed with
  * this software. */
+#include <QJsonArray>
 #include <QAction>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsScene>
@@ -163,58 +164,49 @@ QVariant GraphicsGroup::itemChange(GraphicsItemChange change, const QVariant &va
   return QGraphicsRectItem::itemChange(change, value);
 }
 
-void GraphicsGroup::json_from(const nlohmann::json &json)
+void GraphicsGroup::json_from(const QJsonObject &json)
 {
   // Caption
-  if (json.contains("caption") && json["caption"].is_string())
-    this->set_caption(json["caption"].get<std::string>());
+  if (json["caption"].isString())
+    this->set_caption(json["caption"].toString().toStdString());
 
   // Color
-  if (json.contains("color") && json["color"].is_array() && json["color"].size() == 4)
-  {
-    auto cvec = json["color"];
-    this->set_color(QColor(cvec[0].get<int>(),
-                           cvec[1].get<int>(),
-                           cvec[2].get<int>(),
-                           cvec[3].get<int>()));
-  }
+  const QJsonArray cvec = json["color"].toArray();
+  if (cvec.size() == 4)
+    this->set_color(
+        QColor(cvec.at(0).toInt(), cvec.at(1).toInt(), cvec.at(2).toInt(), cvec.at(3).toInt()));
 
   // Position
-  if (json.contains("position") && json["position"].is_array() &&
-      json["position"].size() >= 2)
-  {
-    auto  pos = json["position"];
-    float x = pos[0].get<float>();
-    float y = pos[1].get<float>();
-    this->setPos(x, y);
-  }
+  const QJsonArray pos = json["position"].toArray();
+  if (pos.size() >= 2)
+    this->setPos(pos.at(0).toDouble(), pos.at(1).toDouble());
 
   // Width and height
-  float width = GN_STYLE->group.default_width;
-  float height = GN_STYLE->group.default_height;
+  qreal width = GN_STYLE->group.default_width;
+  qreal height = GN_STYLE->group.default_height;
 
-  if (json.contains("width") && json["width"].is_number())
-    width = json["width"].get<float>();
-  if (json.contains("height") && json["height"].is_number())
-    height = json["height"].get<float>();
+  if (json["width"].isDouble())
+    width = json["width"].toDouble();
+  if (json["height"].isDouble())
+    height = json["height"].toDouble();
 
   this->setRect(0, 0, width, height);
 
   this->update_caption_position();
 }
 
-nlohmann::json GraphicsGroup::json_to() const
+QJsonObject GraphicsGroup::json_to() const
 {
-  nlohmann::json json;
+  QJsonObject json;
 
-  json["caption"] = this->caption_item->document()->toPlainText().toStdString();
-  json["color"] = {this->color.red(),
-                   this->color.green(),
-                   this->color.blue(),
-                   this->color.alpha()};
+  json["caption"] = this->caption_item->document()->toPlainText();
+  json["color"] = QJsonArray{this->color.red(),
+                             this->color.green(),
+                             this->color.blue(),
+                             this->color.alpha()};
 
   QRectF box = this->sceneBoundingRect();
-  json["position"] = {box.x(), box.y()};
+  json["position"] = QJsonArray{box.x(), box.y()};
   json["width"] = box.width();
   json["height"] = box.height();
 

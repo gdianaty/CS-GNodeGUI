@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QFont>
+#include <QJsonDocument>
 #include <QPushButton>
 
 #include "gnodegui/graph_viewer.hpp"
@@ -225,7 +226,7 @@ int main(int argc, char *argv[])
   ed.resize(1000, 800);
   ed.show();
 
-  std::cout << ed.json_to().dump(4);
+  std::cout << QJsonDocument(ed.json_to()).toJsonString().toStdString();
 
   return app.exec();
 }

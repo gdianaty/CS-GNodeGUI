@@ -5,62 +5,121 @@
 /**
  * @file logger.hpp
  * @author Otto Link (otto.link.bv@gmail.com)
- * @brief Defines the `Logger` class for managing logging functionality.
+ * @brief Defines the `Logger` class, which forwards the library log messages to
+ * a callback provided by the host application.
  *
- * This file contains the definition of the `Logger` class, which provides a
- * singleton instance of a logger using the spdlog library. The `Logger` class
- * is designed to facilitate logging messages with color support to the standard
- * output. It ensures that only one instance of the logger exists throughout the
- * application.
+ * The library has no logging backend of its own. An application (e.g. a game
+ * engine) installs a plain function pointer with `Logger::set_callback` and
+ * receives every message, already formatted, along with its level. A default
+ * callback writing to the standard error stream is installed at startup.
  *
  * @copyright Copyright (c) 2024 Otto Link. Distributed under the terms of the
  * GNU General Public License. See the file LICENSE for the full license.
  */
 #pragma once
 
-#include <memory>
-#include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/spdlog.h>
+#include <format>
+#include <string>
+#include <utility>
 
 namespace gngui
 {
 
+enum class LogLevel
+{
+  trace,
+  debug,
+  info,
+  warn,
+  error,
+  critical
+};
+
+/**
+ * @brief Signature of the logging function implemented by the application.
+ *
+ * The message is only valid for the duration of the call.
+ */
+using LogCallback = void (*)(LogLevel level, const std::string &message);
+
 /**
  * @class Logger
- * @brief Manages logging functionality using the spdlog library.
- *
- * The `Logger` class provides a singleton instance of a logger that can be used
- * throughout the application. It utilizes the spdlog library for logging
- * messages to the standard output with color support.
- *
- * The class is designed to be a singleton, ensuring that there is only one
- * instance of the logger throughout the application. It provides a static
- * method to access this instance.
+ * @brief Formats the library log messages and hands them to the log callback.
  */
 class Logger
 {
 public:
   /**
-   * @brief Retrieves the singleton instance of the logger.
-   * @return A reference to the shared pointer of the logger instance.
-   *
-   * This method returns the singleton logger instance. It is used to access
-   * the logger for logging messages.
+   * @brief Retrieves the logger instance, e.g. `Logger::log()->info("id: {}", id)`.
    */
-  static std::shared_ptr<spdlog::logger> &log();
+  static Logger *log();
+
+  /**
+   * @brief Installs the function receiving the log messages.
+   * @param new_callback The logging function, or `nullptr` to disable logging.
+   *
+   * Not synchronized: install the callback before using the library from
+   * several threads.
+   */
+  static void set_callback(LogCallback new_callback);
+
+  static LogCallback get_callback();
+
+  /**
+   * @brief The callback installed at startup: writes to the standard error stream.
+   */
+  static void default_callback(LogLevel level, const std::string &message);
+
+  template <typename... Args>
+  void trace(std::format_string<Args...> fmt, Args &&...args) const
+  {
+    this->write(LogLevel::trace, fmt, std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  void debug(std::format_string<Args...> fmt, Args &&...args) const
+  {
+    this->write(LogLevel::debug, fmt, std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  void info(std::format_string<Args...> fmt, Args &&...args) const
+  {
+    this->write(LogLevel::info, fmt, std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  void warn(std::format_string<Args...> fmt, Args &&...args) const
+  {
+    this->write(LogLevel::warn, fmt, std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  void error(std::format_string<Args...> fmt, Args &&...args) const
+  {
+    this->write(LogLevel::error, fmt, std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  void critical(std::format_string<Args...> fmt, Args &&...args) const
+  {
+    this->write(LogLevel::critical, fmt, std::forward<Args>(args)...);
+  }
 
 private:
-  // Private constructor to prevent direct instantiation
   Logger() = default;
-
-  // Disable copy constructor
   Logger(const Logger &) = delete;
-
-  // Disable assignment operator
   Logger &operator=(const Logger &) = delete;
 
-  // Static member to hold the singleton instance
-  static std::shared_ptr<spdlog::logger> instance;
+  template <typename... Args>
+  void write(LogLevel level, std::format_string<Args...> fmt, Args &&...args) const
+  {
+    // nothing is formatted when logging is disabled
+    if (callback)
+      callback(level, std::format(fmt, std::forward<Args>(args)...));
+  }
+
+  static LogCallback callback;
 };
 
 } // namespace gngui

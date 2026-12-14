@@ -4,6 +4,8 @@
 #include <fstream>
 #include <iostream>
 
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -753,127 +755,122 @@ std::vector<std::string> GraphViewer::get_selected_node_ids(
   return ids;
 }
 
-void GraphViewer::json_from(nlohmann::json json, bool clear_existing_content)
+void GraphViewer::json_from(const QJsonObject &json, bool clear_existing_content)
 {
+  auto dump = [](const QJsonObject &object)
+  { return QJsonDocument(object).toJsonString().toStdString(); };
+
   // generate graph from json data
   if (clear_existing_content)
   {
     this->clear();
-    this->id = json["id"];
-    this->current_link_type = json["current_link_type"].get<LinkType>();
+    this->id = json["id"].toString().toStdString();
+    this->current_link_type = static_cast<LinkType>(json["current_link_type"].toInt());
   }
 
-  if (!json["groups"].is_null())
+  for (const QJsonValue &json_group : json["groups"].toArray())
   {
-    for (auto &json_group : json["groups"])
-    {
-      GraphicsGroup *p_group = new GraphicsGroup();
-      this->add_item(p_group);
-      p_group->json_from(json_group);
-    }
+    GraphicsGroup *p_group = new GraphicsGroup();
+    this->add_item(p_group);
+    p_group->json_from(json_group.toObject());
   }
 
-  if (!json["comments"].is_null())
+  for (const QJsonValue &json_comment : json["comments"].toArray())
   {
-    for (auto &json_comment : json["comments"])
-    {
-      GraphicsComment *p_comment = new GraphicsComment();
-      this->add_item(p_comment);
-      p_comment->json_from(json_comment);
-    }
+    GraphicsComment *p_comment = new GraphicsComment();
+    this->add_item(p_comment);
+    p_comment->json_from(json_comment.toObject());
   }
 
-  if (!json["nodes"].is_null())
+  for (const QJsonValue &json_node_value : json["nodes"].toArray())
   {
-    for (auto &json_node : json["nodes"])
+    const QJsonObject json_node = json_node_value.toObject();
+
+    // failsafe
+    if (!json_node.contains("id") || !json_node.contains("scene_position.x") ||
+        !json_node.contains("scene_position.y"))
     {
-      // failsafe
-      if (!json_node.contains("id") || !json_node.contains("scene_position.x") ||
-          !json_node.contains("scene_position.y"))
-      {
-        Logger::log()->error(
-            "Invalid node entry in JSON (missing required fields). Entry:\n{}",
-            json_node.dump(4));
-        continue;
-      }
-
-      if (!json_node["id"].is_string() || !json_node["scene_position.x"].is_number() ||
-          !json_node["scene_position.y"].is_number())
-      {
-        Logger::log()->error("Invalid node entry in JSON (wrong field types). Entry:\n{}",
-                             json_node.dump(4));
-        continue;
-      }
-
-      // load
-      std::string nid = json_node["id"].get<std::string>();
-
-      float x = json_node["scene_position.x"];
-      float y = json_node["scene_position.y"];
-
-      // nodes are not generated in this class, it is outsourced to the
-      // outter headless nodes manager. THERE IS NO NODE FACTORY AVAILABLE
-      Q_EMIT this->new_graphics_node_request(nid, QPointF(x, y));
-
-      this->get_graphics_node_by_id(nid)->json_from(json_node);
-
-      Logger::log()->trace("{}", json_node["caption"].get<std::string>());
-      Logger::log()->trace("{}", this->get_graphics_node_by_id(nid)->get_nports());
+      Logger::log()->error(
+          "Invalid node entry in JSON (missing required fields). Entry:\n{}",
+          dump(json_node));
+      continue;
     }
+
+    if (!json_node["id"].isString() || !json_node["scene_position.x"].isDouble() ||
+        !json_node["scene_position.y"].isDouble())
+    {
+      Logger::log()->error("Invalid node entry in JSON (wrong field types). Entry:\n{}",
+                           dump(json_node));
+      continue;
+    }
+
+    // load
+    std::string nid = json_node["id"].toString().toStdString();
+
+    qreal x = json_node["scene_position.x"].toDouble();
+    qreal y = json_node["scene_position.y"].toDouble();
+
+    // nodes are not generated in this class, it is outsourced to the
+    // outter headless nodes manager. THERE IS NO NODE FACTORY AVAILABLE
+    Q_EMIT this->new_graphics_node_request(nid, QPointF(x, y));
+
+    this->get_graphics_node_by_id(nid)->json_from(json_node);
+
+    Logger::log()->trace("{}", json_node["caption"].toString().toStdString());
+    Logger::log()->trace("{}", this->get_graphics_node_by_id(nid)->get_nports());
   }
 
-  if (!json["links"].is_null())
+  for (const QJsonValue &json_link_value : json["links"].toArray())
   {
-    for (auto &json_link : json["links"])
+    const QJsonObject json_link = json_link_value.toObject();
+
+    // failsafe
+    if (!json_link.contains("node_out_id") || !json_link.contains("node_in_id") ||
+        !json_link.contains("port_out_id") || !json_link.contains("port_in_id") ||
+        json_link["node_out_id"].isNull() || json_link["node_in_id"].isNull() ||
+        json_link["port_out_id"].isNull() || json_link["port_in_id"].isNull())
     {
-      // failsafe
-      if (!json_link.contains("node_out_id") || !json_link.contains("node_in_id") ||
-          !json_link.contains("port_out_id") || !json_link.contains("port_in_id") ||
-          json_link["node_out_id"].is_null() || json_link["node_in_id"].is_null() ||
-          json_link["port_out_id"].is_null() || json_link["port_in_id"].is_null())
-      {
-        Logger::log()->error(
-            "GraphViewer::json_from: Invalid link entry in JSON (missing or null "
-            "fields). Graphic link cannot be created. Entry:\n{}",
-            json_link.dump(4));
-        continue;
-      }
-
-      // load
-      std::string node_out_id = json_link.value("node_out_id", "");
-      std::string node_in_id = json_link.value("node_in_id", "");
-      std::string port_out_id = json_link.value("port_out_id", "");
-      std::string port_in_id = json_link.value("port_in_id", "");
-
-      // the graphic links are generated (but the model connections
-      // itself are outsourced to the outter headless nodes manager)
-      this->add_link(node_out_id, port_out_id, node_in_id, port_in_id);
+      Logger::log()->error(
+          "GraphViewer::json_from: Invalid link entry in JSON (missing or null "
+          "fields). Graphic link cannot be created. Entry:\n{}",
+          dump(json_link));
+      continue;
     }
+
+    // load
+    std::string node_out_id = json_link["node_out_id"].toString().toStdString();
+    std::string node_in_id = json_link["node_in_id"].toString().toStdString();
+    std::string port_out_id = json_link["port_out_id"].toString().toStdString();
+    std::string port_in_id = json_link["port_in_id"].toString().toStdString();
+
+    // the graphic links are generated (but the model connections
+    // itself are outsourced to the outter headless nodes manager)
+    this->add_link(node_out_id, port_out_id, node_in_id, port_in_id);
   }
 }
 
-nlohmann::json GraphViewer::json_to() const
+QJsonObject GraphViewer::json_to() const
 {
-  nlohmann::json json;
+  QJsonObject json;
 
-  json["id"] = this->id;
-  json["current_link_type"] = this->current_link_type;
+  json["id"] = QString::fromStdString(this->id);
+  json["current_link_type"] = static_cast<int>(this->current_link_type);
 
-  std::vector<nlohmann::json> json_node_list = {};
-  std::vector<nlohmann::json> json_link_list = {};
-  std::vector<nlohmann::json> json_group_list = {};
-  std::vector<nlohmann::json> json_comment_list = {};
+  QJsonArray json_node_list;
+  QJsonArray json_link_list;
+  QJsonArray json_group_list;
+  QJsonArray json_comment_list;
 
   for (QGraphicsItem *item : this->scene()->items())
   {
     if (GraphicsNode *p_node = dynamic_cast<GraphicsNode *>(item))
-      json_node_list.push_back(p_node->json_to());
+      json_node_list.append(p_node->json_to());
     else if (GraphicsLink *p_link = dynamic_cast<GraphicsLink *>(item))
-      json_link_list.push_back(p_link->json_to());
+      json_link_list.append(p_link->json_to());
     else if (GraphicsGroup *p_group = dynamic_cast<GraphicsGroup *>(item))
-      json_group_list.push_back(p_group->json_to());
+      json_group_list.append(p_group->json_to());
     else if (GraphicsComment *p_comment = dynamic_cast<GraphicsComment *>(item))
-      json_comment_list.push_back(p_comment->json_to());
+      json_comment_list.append(p_comment->json_to());
   }
 
   json["nodes"] = json_node_list;

@@ -15,6 +15,15 @@
 
 #include <string>
 
+// <windows.h>, when included beforehand, defines IN and OUT as empty macros
+// which clash with the PortType enumerators
+#ifdef IN
+#undef IN
+#endif
+#ifdef OUT
+#undef OUT
+#endif
+
 namespace gngui
 {
 

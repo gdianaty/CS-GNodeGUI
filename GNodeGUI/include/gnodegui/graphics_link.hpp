@@ -8,7 +8,7 @@
 #include <QGraphicsPathItem>
 
 #include "gnodegui/graphics_node.hpp"
-#include "nlohmann/json.hpp"
+#include <QJsonObject>
 
 namespace gngui
 {
@@ -36,7 +36,7 @@ public:
 
   // --- Serialization
 
-  nlohmann::json json_to() const;
+  QJsonObject json_to() const;
 
   // --- Getters
 

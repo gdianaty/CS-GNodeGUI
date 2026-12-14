@@ -29,9 +29,40 @@ CsGui, C++20). No `moc` step is involved.
    ctest --test-dir build
    ```
 
-`spdlog` and `nlohmann_json` are used from an installed package when CMake finds
-one and are fetched with `FetchContent` otherwise. On Windows the demo and the
-test get the CopperSpice DLLs and the platform plugin copied next to them.
+CopperSpice is the only required dependency. On Windows the demo and the test
+get the CopperSpice DLLs and the platform plugin copied next to them.
+
+### JSON serialization
+
+`json_to` / `json_from` use the CopperSpice JSON classes, there is no external
+JSON library:
+
+```cpp
+QJsonObject json = viewer.json_to();
+QString     text = QJsonDocument(json).toJsonString();
+
+viewer.json_from(QJsonDocument::fromJson(text).object());
+```
+
+The keys are the same as in the Qt version, which uses `nlohmann::json`.
+
+### Logging
+
+The library has no logging backend. Messages are formatted with `std::format`
+and handed to a function pointer that the host application can replace:
+
+```cpp
+void engine_log(gngui::LogLevel level, const std::string &message)
+{
+  // forward to the engine logger
+}
+
+gngui::Logger::set_callback(&engine_log); // nullptr disables logging
+```
+
+The default callback writes to the standard error stream. `set_callback` is not
+synchronized: install the callback before using the library from several
+threads.
 
 ### Differences with the Qt version
 
@@ -43,6 +74,9 @@ test get the CopperSpice DLLs and the platform plugin copied next to them.
   `QString::fromStdString`.
 - `gnodegui/node_proxy.hpp` undefines the `IN` and `OUT` macros of `<windows.h>`,
   which clash with `gngui::PortType::IN` / `OUT`.
+- `spdlog` is replaced by the log callback described above.
+- `json_to` / `json_from` take and return `QJsonObject` instead of
+  `nlohmann::json`.
 - A group caption is serialized with `QTextDocument::toPlainText` (CopperSpice
   has no `toRawText`).
 - The edit request tests use a small built-in harness, as CopperSpice does not

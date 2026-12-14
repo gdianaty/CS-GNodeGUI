@@ -250,20 +250,31 @@ QVariant GraphicsNode::itemChange(GraphicsItemChange change, const QVariant &val
   return QGraphicsItem::itemChange(change, value);
 }
 
-void GraphicsNode::json_from(const nlohmann::json &json)
+void GraphicsNode::json_from(const QJsonObject &json)
 {
-  json_safe_get(json, "is_widget_visible", this->is_widget_visible);
+  auto has_key = [&json](const QString &key)
+  {
+    if (json.contains(key))
+      return true;
+    Logger::log()->error("Required json key \"{}\" not found.", key.toStdString());
+    return false;
+  };
 
-  float x = 0;
-  float y = 0;
-  json_safe_get(json, "scene_position.x", x);
-  json_safe_get(json, "scene_position.y", y);
+  if (has_key("is_widget_visible"))
+    this->is_widget_visible = json["is_widget_visible"].toBool();
+
+  qreal x = 0;
+  qreal y = 0;
+  if (has_key("scene_position.x"))
+    x = json["scene_position.x"].toDouble();
+  if (has_key("scene_position.y"))
+    y = json["scene_position.y"].toDouble();
   this->setPos(QPointF(x, y));
 }
 
-nlohmann::json GraphicsNode::json_to() const
+QJsonObject GraphicsNode::json_to() const
 {
-  nlohmann::json json;
+  QJsonObject json;
 
   json["is_widget_visible"] = this->is_widget_visible;
   json["scene_position.x"] = this->scenePos().x();
@@ -271,8 +282,8 @@ nlohmann::json GraphicsNode::json_to() const
 
   // for info only
   {
-    json["id"] = this->get_id();
-    json["caption"] = this->get_caption();
+    json["id"] = QString::fromStdString(this->get_id());
+    json["caption"] = QString::fromStdString(this->get_caption());
   }
 
   return json;

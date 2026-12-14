@@ -1,23 +1,30 @@
 /* Copyright (c) 2024 Otto Link. Distributed under the terms of the GNU General
  * Public License. The full license is in the file LICENSE, distributed with
  * this software. */
+#include <iostream>
+
 #include "gnodegui/logger.hpp"
 
 namespace gngui
 {
 
-// Initialize the static member
-std::shared_ptr<spdlog::logger> Logger::instance = nullptr;
+LogCallback Logger::callback = &Logger::default_callback;
 
-std::shared_ptr<spdlog::logger> &Logger::log()
+void Logger::default_callback(LogLevel level, const std::string &message)
 {
-  if (!instance)
-  {
-    instance = spdlog::stdout_color_mt("console_gnodegui");
-    instance->set_pattern("[gngui-] [%H:%M:%S] [%^---%L---%$] %v");
-    instance->set_level(spdlog::level::trace);
-  }
-  return instance;
+  static const char *const labels[] = {"T", "D", "I", "W", "E", "C"};
+  std::clog << "[gngui] [" << labels[static_cast<int>(level)] << "] " << message
+            << std::endl;
 }
+
+LogCallback Logger::get_callback() { return callback; }
+
+Logger *Logger::log()
+{
+  static Logger instance;
+  return &instance;
+}
+
+void Logger::set_callback(LogCallback new_callback) { callback = new_callback; }
 
 } // namespace gngui

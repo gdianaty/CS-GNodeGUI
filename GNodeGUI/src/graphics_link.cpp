@@ -66,23 +66,25 @@ void GraphicsLink::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
   QGraphicsPathItem::hoverLeaveEvent(event);
 }
 
-nlohmann::json GraphicsLink::json_to() const
+QJsonObject GraphicsLink::json_to() const
 {
-  nlohmann::json json;
+  QJsonObject json;
 
   if (is_valid(this->node_out))
   {
-    json["node_out_id"] = this->node_out->get_id();
-    json["port_out_id"] = this->node_out->get_port_id(this->port_out_index);
+    json["node_out_id"] = QString::fromStdString(this->node_out->get_id());
+    json["port_out_id"] = QString::fromStdString(
+        this->node_out->get_port_id(this->port_out_index));
   }
 
   if (is_valid(this->node_in))
   {
-    json["node_in_id"] = this->node_in->get_id();
-    json["port_in_id"] = this->node_in->get_port_id(this->port_in_index);
+    json["node_in_id"] = QString::fromStdString(this->node_in->get_id());
+    json["port_in_id"] = QString::fromStdString(
+        this->node_in->get_port_id(this->port_in_index));
   }
 
-  json["link_type"] = this->link_type;
+  json["link_type"] = static_cast<int>(this->link_type);
 
   return json;
 }
