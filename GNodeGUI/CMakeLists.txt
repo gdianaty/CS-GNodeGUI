@@ -2,6 +2,10 @@ project(gnodegui)
 
 # CopperSpice does not use moc: no code generation step is required
 
+if(MSVC)
+  add_compile_options(/Zc:preprocessor)
+endif()
+
 file(GLOB_RECURSE GNODEGUI_GUI_INCLUDES
      ${CMAKE_CURRENT_SOURCE_DIR}/include/gnodegui/*.hpp)
 
